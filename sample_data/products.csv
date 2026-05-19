@@ -1,0 +1,11 @@
+product_id,product_name,category,brand,unit_price,is_active
+101,Wireless Mouse,Electronics,LogiTrack,799.00,true
+102,Mechanical Keyboard,Electronics,KeyForge,3499.00,true
+103,Standing Desk,Furniture,DeskPro,18500.00,true
+104,Office Chair,Furniture,SitWell,9999.00,true
+105,USB-C Hub,Electronics,LogiTrack,1299.00,true
+106,Notebook A5,Stationery,PaperPlus,149.00,true
+107,Gel Pen Set,Stationery,InkFlow,99.00,true
+108,Monitor 27 inch,Electronics,Viewix,22999.00,true
+109,Webcam HD,Electronics,Viewix,2999.00,false
+110,Desk Lamp,Furniture,Glow,899.00,true

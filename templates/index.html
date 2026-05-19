@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h2>Step 1 &mdash; Choose your input mode</h2>
+
+  <div class="tabs">
+    <button type="button" class="tab-btn active" data-tab="csv">CSV Upload</button>
+    <button type="button" class="tab-btn" data-tab="sqlite">SQLite File</button>
+  </div>
+
+  <!-- CSV tab: two-step wizard -->
+  <div id="csv-tab" class="tab-content active">
+    <label for="table-count">How many tables do you want to model?</label>
+    <div style="display:flex; gap:10px; align-items:center;">
+      <input type="number" id="table-count" min="1" max="50" value="4"
+             style="max-width:120px;">
+      <button class="btn" type="button" onclick="renderUploadRows()">
+        Continue &rarr;
+      </button>
+    </div>
+    <p class="muted">Enter the number of tables, then click Continue to get that many upload slots.</p>
+
+    <form id="csv-form" action="{{ url_for('analyze_csv') }}" method="post"
+          enctype="multipart/form-data" style="display:none; margin-top:18px;">
+      <h3 style="font-size:14px; margin-bottom:8px;">Step 2 &mdash; Upload one CSV per table</h3>
+      <div id="upload-rows"></div>
+      <p class="muted">Filename (without .csv) becomes the table name. Top 10 rows are sampled for the preview; the full file is read for stats.</p>
+      <button class="btn" type="submit">Analyze all tables</button>
+    </form>
+  </div>
+
+  <!-- SQLite tab -->
+  <form id="sqlite-form" class="tab-content" action="{{ url_for('analyze_sqlite') }}"
+        method="post" enctype="multipart/form-data">
+    <label>Upload a SQLite database file (.db / .sqlite / .sqlite3)</label>
+    <input type="file" name="db_file" accept=".db,.sqlite,.sqlite3" required>
+
+    <label style="margin-top:12px;">Optional &mdash; restrict to specific tables (comma-separated)</label>
+    <input type="text" name="table_filter" placeholder="e.g. customers, orders, products">
+
+    <p class="muted">Inspects every table (or only the ones you list), reads the top 10 rows and computes stats over the whole table.</p>
+    <button class="btn" type="submit">Analyze Database</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>What you get</h2>
+  <ul>
+    <li><b>Dim / Fact classification</b> per table, with reasoning (heuristic scoring).</li>
+    <li><b>Logical model</b> &amp; <b>Physical model</b> in three formats: Mermaid (in-browser ERD), Graphviz PNG, and DBML.</li>
+    <li><b>Key &amp; constraint suggestions</b>: primary keys, foreign keys, surrogate-key candidates, NOT NULL columns.</li>
+    <li><b>Data-quality report</b>: null %, uniqueness, cardinality and value range per column.</li>
+  </ul>
+</div>
+
+<script>
+  // Tab switching
+  document.querySelectorAll('.tab-btn').forEach(function(b) {
+    b.addEventListener('click', function() {
+      document.querySelectorAll('.tab-btn').forEach(function(x){ x.classList.remove('active'); });
+      document.querySelectorAll('.tab-content').forEach(function(x){ x.classList.remove('active'); });
+      b.classList.add('active');
+      var target = b.dataset.tab === 'csv' ? 'csv-tab' : 'sqlite-form';
+      document.getElementById(target).classList.add('active');
+    });
+  });
+
+  // Dynamic upload-row generation: N file pickers, one per table
+  function renderUploadRows() {
+    var n = parseInt(document.getElementById('table-count').value, 10) || 1;
+    if (n < 1)  n = 1;
+    if (n > 50) n = 50;
+    var rows = document.getElementById('upload-rows');
+    rows.innerHTML = '';
+    for (var i = 1; i <= n; i++) {
+      var div = document.createElement('div');
+      div.style.cssText = 'display:flex; gap:10px; align-items:center; margin-bottom:8px;';
+      div.innerHTML =
+        '<span style="min-width:90px; font-size:13px; color:#374151;">Table ' + i + '</span>' +
+        '<input type="file" name="csv_files" accept=".csv" required style="flex:1;">';
+      rows.appendChild(div);
+    }
+    document.getElementById('csv-form').style.display = 'block';
+  }
+</script>
+{% endblock %}

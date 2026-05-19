@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+generated/
+sample_data/sample*.db*
+.venv/
+.env

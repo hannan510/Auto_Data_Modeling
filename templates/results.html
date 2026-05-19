@@ -1,0 +1,196 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="card">
+  <h2>Summary</h2>
+  <p>
+    Analyzed <b>{{ tables|length }}</b> tables &mdash;
+    <span class="badge badge-fact">{{ fact_count }} fact</span>
+    <span class="badge badge-dim">{{ dim_count }} dim</span>
+    {% if bridge_count %}<span class="badge badge-bridge">{{ bridge_count }} bridge</span>{% endif %}
+    &middot; <b>{{ relationships|length }}</b> inferred foreign-key relationships.
+  </p>
+  <p>
+    <a class="btn" href="{{ url_for('download', kind='mermaid_physical') }}">Download physical.mmd</a>
+    <a class="btn" href="{{ url_for('download', kind='mermaid_logical') }}">Download logical.mmd</a>
+    <a class="btn" href="{{ url_for('download', kind='dbml') }}">Download model.dbml</a>
+    {% if has_png %}
+      <a class="btn" href="{{ url_for('download', kind='png_physical') }}">Download physical.png</a>
+      <a class="btn" href="{{ url_for('download', kind='png_logical') }}">Download logical.png</a>
+    {% endif %}
+    <a class="btn btn-secondary" href="{{ url_for('index') }}">Start over</a>
+  </p>
+</div>
+
+<!-- ===== Classification table ===== -->
+<div class="card">
+  <h2>Dim / Fact classification</h2>
+  <table>
+    <thead>
+      <tr><th>Table</th><th>Type</th><th>Suggested name</th><th>Rows</th><th>Cols</th><th>Score</th><th>Reasoning</th></tr>
+    </thead>
+    <tbody>
+    {% for t in tables %}
+      <tr>
+        <td><b>{{ t.name }}</b></td>
+        <td><span class="badge badge-{{ t.classification }}">{{ t.classification }}</span></td>
+        <td><code>{{ t.suggested_name }}</code></td>
+        <td>{{ t.row_count }}</td>
+        <td>{{ t.columns|length }}</td>
+        <td>{{ '%.2f'|format(t.score) }}</td>
+        <td class="muted">{{ t.reasoning }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- ===== Diagrams ===== -->
+<div class="card">
+  <h2>Diagrams</h2>
+  <div class="diagram-tabs">
+    <button class="diagram-tab active" data-pane="phys-mermaid">Physical &mdash; Mermaid</button>
+    <button class="diagram-tab" data-pane="log-mermaid">Logical &mdash; Mermaid</button>
+    {% if has_png %}
+      <button class="diagram-tab" data-pane="phys-png">Physical &mdash; PNG</button>
+      <button class="diagram-tab" data-pane="log-png">Logical &mdash; PNG</button>
+    {% endif %}
+    <button class="diagram-tab" data-pane="dbml">DBML</button>
+  </div>
+
+  <div id="phys-mermaid" class="diagram-pane active">
+    <div class="mermaid-container">
+      <pre class="mermaid">{{ mermaid_physical }}</pre>
+    </div>
+  </div>
+  <div id="log-mermaid" class="diagram-pane">
+    <div class="mermaid-container">
+      <pre class="mermaid">{{ mermaid_logical }}</pre>
+    </div>
+  </div>
+  {% if has_png %}
+    <div id="phys-png" class="diagram-pane">
+      <div class="png-container">
+        <img src="{{ url_for('download', kind='png_physical') }}" alt="Physical model">
+      </div>
+    </div>
+    <div id="log-png" class="diagram-pane">
+      <div class="png-container">
+        <img src="{{ url_for('download', kind='png_logical') }}" alt="Logical model">
+      </div>
+    </div>
+  {% endif %}
+  <div id="dbml" class="diagram-pane">
+    <pre class="code-block">{{ dbml_text }}</pre>
+    <p class="muted">Paste this into <a href="https://dbdiagram.io/d" target="_blank">dbdiagram.io</a> for an interactive ERD.</p>
+  </div>
+</div>
+
+<!-- ===== Push to Git ===== -->
+<div class="card">
+  <h2>Push artifacts to Git</h2>
+  <p class="muted">Commit the generated Mermaid / DBML / PNG files in this model's folder and push to a remote.</p>
+
+  {% if git_ok is not none %}
+    <div class="flash flash-{{ 'info' if git_ok else 'error' }}">
+      Git push {{ 'succeeded' if git_ok else 'failed' }}{% if git_remote %} (remote: <code>{{ git_remote }}</code>, branch: <code>{{ git_branch }}</code>){% endif %}.
+    </div>
+    {% if git_log %}
+      <details style="margin:8px 0 16px;">
+        <summary class="muted" style="cursor:pointer;">Show git command log</summary>
+        <pre class="code-block" style="max-height:300px;">{{ git_log }}</pre>
+      </details>
+    {% endif %}
+  {% endif %}
+
+  <form action="{{ url_for('push_to_git') }}" method="post">
+    <label>Remote URL</label>
+    <input type="text" name="remote_url" required
+           value="{{ git_remote }}"
+           placeholder="https://github.com/&lt;user&gt;/&lt;repo&gt;.git">
+
+    <div style="display:flex; gap:12px; margin-top:10px;">
+      <div style="flex:1;">
+        <label>Branch</label>
+        <input type="text" name="branch" value="{{ git_branch }}" required>
+      </div>
+      <div style="flex:2;">
+        <label>Commit message</label>
+        <input type="text" name="commit_message"
+               value="Update data model artifacts" required>
+      </div>
+    </div>
+
+    <p class="muted" style="margin-top:8px;">
+      Authentication: the local <code>git</code> CLI uses your configured credentials.
+      For HTTPS to GitHub, either be already logged in via <code>gh auth login</code> / Git Credential Manager,
+      or embed a personal access token in the URL: <code>https://&lt;user&gt;:&lt;token&gt;@github.com/&lt;user&gt;/&lt;repo&gt;.git</code>.
+    </p>
+    <button class="btn" type="submit">Commit &amp; Push</button>
+  </form>
+</div>
+
+<!-- ===== Per-table details ===== -->
+{% for t in tables %}
+<div class="card">
+  <h2>
+    <span class="badge badge-{{ t.classification }}">{{ t.classification }}</span>
+    {{ t.name }}
+    <small class="muted">&rarr; suggested as <code>{{ t.suggested_name }}</code></small>
+  </h2>
+
+  <h3 style="font-size:14px; margin-bottom:6px;">Columns &amp; constraints</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>Column</th><th>Inferred type</th><th>Standardized type</th>
+        <th>Role</th><th>Null %</th><th>Unique %</th><th>Cardinality</th><th>Sample range</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for c in t.columns %}
+      <tr>
+        <td><b>{{ c.name }}</b>{% if c.suggested_rename %} <span class="muted">&rarr; {{ c.suggested_rename }}</span>{% endif %}</td>
+        <td>{{ c.inferred_type }}</td>
+        <td><code>{{ c.std_type }}</code></td>
+        <td>
+          {% if c.is_pk %}<span class="badge badge-pk">PK</span>{% endif %}
+          {% if c.is_fk %}<span class="badge badge-fk">FK &rarr; {{ c.fk_target }}</span>{% endif %}
+          {% if not c.is_pk and not c.is_fk %}-{% endif %}
+        </td>
+        <td class="{{ c.null_class }}">{{ '%.1f'|format(c.null_pct) }}%</td>
+        <td class="{{ c.uniq_class }}">{{ '%.1f'|format(c.unique_pct) }}%</td>
+        <td>{{ c.cardinality }}</td>
+        <td class="muted">{{ c.sample_range }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  <h3 style="font-size:14px; margin-top:18px; margin-bottom:6px;">Top 10 rows</h3>
+  <div style="overflow-x:auto;">
+    <table>
+      <thead><tr>{% for col in t.sample_cols %}<th>{{ col }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for row in t.sample_rows %}
+          <tr>{% for v in row %}<td>{{ v }}</td>{% endfor %}</tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endfor %}
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>
+  mermaid.initialize({ startOnLoad: true, theme: 'default', securityLevel: 'loose' });
+  document.querySelectorAll('.diagram-tab').forEach(b => {
+    b.addEventListener('click', () => {
+      document.querySelectorAll('.diagram-tab').forEach(x => x.classList.remove('active'));
+      document.querySelectorAll('.diagram-pane').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      document.getElementById(b.dataset.pane).classList.add('active');
+    });
+  });
+</script>
+{% endblock %}
